@@ -1,0 +1,13 @@
+# suwon-diocese 의 MongoDB(27017)가 이미 떠 있으면 이 파일은 실행하지 않아도 된다 (DB 이름만 suwon_lodging 으로 다름)
+services:
+  mongodb:
+    image: mongo:7
+    container_name: suwon-lodging-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - suwon_lodging_mongo_data:/data/db
+    restart: unless-stopped
+
+volumes:
+  suwon_lodging_mongo_data:
