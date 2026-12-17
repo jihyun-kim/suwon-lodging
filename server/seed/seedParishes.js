@@ -6,7 +6,7 @@
 //   - 본당: 222개 실제 본당 (code = parish_<사이트 serial>)
 //   - 성당 숙박시설(Lodging, category 'parish'): 본당마다 1개. 이미 입력한 인원(홈스테이·성당스테이)과 메모는 유지한다
 //   - 이 데이터에 없는 지구와 본당 문서는 삭제한다 (이전 시드의 가상 데이터 정리)
-require('dotenv').config();
+require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');

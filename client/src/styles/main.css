@@ -53,7 +53,18 @@ body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; overflow
 .place-sub { font-size: 11px; color: #64748b; }
 .status-msg { padding: 16px; text-align: center; font-size: 12px; color: #64748b; }
 
-.map-canvas { flex: 1; height: 100%; z-index: 1; }
+.map-canvas { flex: 1; height: 100%; position: relative; z-index: 1; }
+.map-inner { position: absolute; inset: 0; }
+.map-error {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 5; max-width: 420px;
+  background: #fff; border: 1px solid #fca5a5; color: #b91c1c; border-radius: 8px; padding: 12px 16px; font-size: 13px; text-align: center;
+}
+
+/* 지도 툴팁 (도형·마커에 마우스를 올렸을 때) */
+.map-tooltip {
+  background: #fff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 4px 8px; font-size: 12px; line-height: 1.4;
+  color: #0f172a; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,0.25); pointer-events: none;
+}
 
 .legend-box {
   position: absolute; bottom: 24px; right: 16px; z-index: 950;
@@ -63,10 +74,7 @@ body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; overflow
 .legend-row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .line { width: 20px; border-radius: 2px; display: inline-block; }
-/* 본당 클릭 시 경계 깜빡임 (MapView.jsx 의 BLINK_MS = 0.4s × 6회 = 2.4s) */
-.parish-blink {
-  animation: parish-blink 0.4s ease-in-out 6 alternate;
-}
+/* 저장 전 위치 표시(.lodging-marker.draft)의 깜빡임 */
 @keyframes parish-blink {
   from { opacity: 1; }
   to { opacity: 0.1; }
@@ -84,7 +92,7 @@ body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; overflow
 
 /* 지구 이름 라벨 (지도 위) */
 .district-label {
-  white-space: nowrap; transform: translate(-50%, -50%); display: inline-block;
+  white-space: nowrap; display: inline-block;
   padding: 2px 6px; font-size: 12px; font-weight: 700; color: #7c2d12;
   background: rgba(255,255,255,0.85); border: 1px solid #fdba74; border-radius: 4px; pointer-events: none;
 }
@@ -146,15 +154,7 @@ body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; overflow
 .lodging-marker.empty { background: #fff; border: 2px dashed var(--cat); opacity: 0.85; }
 .lodging-marker.active { outline: 3px solid #f97316; outline-offset: 1px; }
 .lodging-marker.draft { animation: parish-blink 0.6s ease-in-out infinite alternate; }
-.map-canvas.picking, .map-canvas.picking .leaflet-interactive { cursor: crosshair !important; }
 
-/* 시설 추가 안내 */
-.add-hint {
-  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 960;
-  background: #0f172a; color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 13px;
-  display: flex; align-items: center; gap: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-}
-.add-hint button { background: #fff; color: #0f172a; border: 0; border-radius: 4px; padding: 3px 8px; cursor: pointer; font-size: 12px; }
 
 /* 인원 입력 패널 */
 .editor-panel {
@@ -183,3 +183,25 @@ body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; overflow
 .btn-save:disabled { opacity: 0.6; }
 .btn-delete { padding: 7px 12px; background: #fff; color: #dc2626; border: 1px solid #fca5a5; border-radius: 6px; cursor: pointer; }
 .editor-hint { font-size: 10px; color: #94a3b8; }
+
+/* 주소로 위치 찾기 */
+.address-row { display: flex; gap: 6px; }
+.address-row input { flex: 1; min-width: 0; }
+.btn-locate {
+  padding: 0 10px; background: #fff; color: var(--cat); border: 1px solid var(--cat); border-radius: 6px;
+  font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.btn-locate:disabled { opacity: 0.6; }
+.geo-candidates {
+  list-style: none; margin: 2px 0 0; padding: 0; max-height: 160px; overflow-y: auto;
+  border: 1px solid #cbd5e1; border-radius: 6px;
+}
+.geo-candidates li + li { border-top: 1px solid #e2e8f0; }
+.geo-candidates button {
+  width: 100%; text-align: left; background: #fff; border: 0; padding: 6px 8px;
+  font-size: 12px; font-weight: 400; color: #0f172a; cursor: pointer;
+}
+.geo-candidates button:hover { background: #f1f5f9; }
+.geo-status { font-weight: 400; font-size: 11px; }
+.geo-status.ok { color: #059669; }
+.geo-status.warn { color: #d97706; }

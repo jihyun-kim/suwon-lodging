@@ -2,13 +2,14 @@
 // 숙박시설 인원 입력 패널 (지도 왼쪽 위에 뜬다)
 //   성당: 홈스테이 인원, 성당스테이 인원, 메모
 //   교구시설·지자체 공동시설: 이름, 주소, 전화, 인원, 메모 (새 시설이면 저장할 때 추가)
+//     위치는 주소로 정한다: 주소 입력 → '위치 찾기' → 후보가 여럿이면 하나를 고른다
 import React, { useState } from 'react';
 import { API_BASE, CATEGORIES, fmt } from '../lodging';
 
 const toInput = (n) => (n == null ? '' : String(n));
 const sumOf = (...vals) => (vals.every((v) => v === '') ? null : vals.reduce((s, v) => s + (Number(v) || 0), 0));
 
-export default function LodgingEditor({ lodging, onSaved, onDeleted, onClose }) {
+export default function LodgingEditor({ lodging, onSaved, onDeleted, onClose, onLocate }) {
   const isNew = !lodging.code;
   const isParish = lodging.category === 'parish';
   const info = CATEGORIES[lodging.category];
@@ -24,6 +25,49 @@ export default function LodgingEditor({ lodging, onSaved, onDeleted, onClose }) 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [savedAt, setSavedAt] = useState(null);
+  // 위치: 기존 시설은 저장된 좌표, 새 시설은 주소로 찾기 전까지 null
+  const [pos, setPos] = useState(isNew ? null : { lat: lodging.lat, lng: lodging.lng });
+  const [moved, setMoved] = useState(false); // 기존 시설의 위치를 주소로 새로 찾았는지
+  const [locatedAddress, setLocatedAddress] = useState(isNew ? null : lodging.address || '');
+  const [candidates, setCandidates] = useState([]);
+  const [searching, setSearching] = useState(false);
+  // 위치를 정한 뒤 주소를 고쳤으면 위치를 다시 찾아야 한다
+  const addressChanged = locatedAddress !== null && form.address.trim() !== locatedAddress.trim();
+
+  const applyLocation = (r) => {
+    const address = r.roadAddress || r.address;
+    setPos({ lat: r.lat, lng: r.lng });
+    setMoved(true);
+    setForm((prev) => ({ ...prev, address }));
+    setLocatedAddress(address);
+    setCandidates([]);
+    setError('');
+    setSavedAt(null);
+    onLocate?.({ lat: r.lat, lng: r.lng });
+  };
+
+  const findLocation = async () => {
+    const query = form.address.trim();
+    if (!query) {
+      setError('주소를 입력하세요');
+      return;
+    }
+    setSearching(true);
+    setError('');
+    setCandidates([]);
+    try {
+      const res = await fetch(`${API_BASE}/api/geocode?${new URLSearchParams({ query })}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '주소 검색 실패');
+      if (!data.results.length) throw new Error('주소를 찾지 못했습니다. 도로명이나 지번을 확인하세요');
+      if (data.results.length === 1) applyLocation(data.results[0]);
+      else setCandidates(data.results);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSearching(false);
+    }
+  };
 
   const set = (k) => (e) => {
     const v = e.target.value;
@@ -35,12 +79,21 @@ export default function LodgingEditor({ lodging, onSaved, onDeleted, onClose }) 
 
   const save = async (e) => {
     e.preventDefault();
+    if (!isParish && !pos) {
+      setError("주소를 입력하고 '위치 찾기'로 위치를 정하세요");
+      return;
+    }
+    if (!isParish && addressChanged) {
+      setError("주소가 바뀌었습니다. '위치 찾기'를 눌러 위치를 다시 정하세요");
+      return;
+    }
     setSaving(true);
     setError('');
     const body = isParish
       ? { homestay: form.homestay, churchstay: form.churchstay, memo: form.memo }
       : { name: form.name, address: form.address, phone: form.phone, capacity: form.capacity, memo: form.memo };
-    if (isNew) Object.assign(body, { category: lodging.category, lat: lodging.lat, lng: lodging.lng });
+    if (isNew) Object.assign(body, { category: lodging.category });
+    if (!isParish && (isNew || moved)) Object.assign(body, { lat: pos.lat, lng: pos.lng });
     try {
       const res = await fetch(`${API_BASE}/api/lodgings${isNew ? '' : `/${lodging.code}`}`, {
         method: isNew ? 'POST' : 'PUT',
@@ -50,6 +103,7 @@ export default function LodgingEditor({ lodging, onSaved, onDeleted, onClose }) 
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || data.error || '저장 실패');
       onSaved(data);
+      setMoved(false);
       setSavedAt(new Date());
     } catch (err) {
       setError(err.message);
@@ -84,7 +138,7 @@ export default function LodgingEditor({ lodging, onSaved, onDeleted, onClose }) 
           {lodging.address && <> · {lodging.address}</>}
         </div>
       )}
-      {isNew && <div className="editor-sub">위치: {lodging.lat.toFixed(5)}, {lodging.lng.toFixed(5)} (대리구·지구는 저장할 때 자동 지정)</div>}
+      {isNew && <div className="editor-sub">주소로 위치를 찾으면 대리구·지구는 저장할 때 자동 지정됩니다</div>}
 
       {!isParish && (
         <>
@@ -92,10 +146,42 @@ export default function LodgingEditor({ lodging, onSaved, onDeleted, onClose }) 
             <span>시설 이름</span>
             <input value={form.name} onChange={set('name')} placeholder="예) 교구 청소년수련원" required autoFocus={isNew} />
           </label>
-          <label className="field">
+          <div className="field">
             <span>주소</span>
-            <input value={form.address} onChange={set('address')} />
-          </label>
+            <div className="address-row">
+              <input
+                value={form.address}
+                onChange={set('address')}
+                onKeyDown={(e) => {
+                  // 주소 칸에서 Enter 는 저장이 아니라 위치 찾기
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    findLocation();
+                  }
+                }}
+                placeholder="예) 경기도 수원시 팔달구 정조로 842"
+              />
+              <button type="button" className="btn-locate" onClick={findLocation} disabled={searching}>
+                {searching ? '찾는 중...' : '위치 찾기'}
+              </button>
+            </div>
+            {candidates.length > 0 && (
+              <ul className="geo-candidates">
+                {candidates.map((r, i) => (
+                  <li key={`${r.lat},${r.lng},${i}`}>
+                    <button type="button" onClick={() => applyLocation(r)}>{r.label}</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <span className={`geo-status ${pos && !addressChanged ? 'ok' : 'warn'}`}>
+              {!pos
+                ? '아직 위치가 없습니다'
+                : addressChanged
+                  ? "주소가 바뀌었습니다. '위치 찾기'를 다시 누르세요"
+                  : `${moved ? '새 위치' : '위치'}: ${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}`}
+            </span>
+          </div>
           <label className="field">
             <span>전화</span>
             <input value={form.phone} onChange={set('phone')} />

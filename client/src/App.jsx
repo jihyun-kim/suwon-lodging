@@ -4,7 +4,7 @@ import Sidebar from './components/Sidebar';
 import MapView from './components/MapView';
 import Legend from './components/Legend';
 import LodgingEditor from './components/LodgingEditor';
-import { API_BASE, CATEGORIES } from './lodging';
+import { API_BASE } from './lodging';
 import './styles/main.css';
 
 const INITIAL_VIEW = { center: [37.285, 127.22], zoom: 10 };
@@ -22,10 +22,10 @@ export default function App() {
   const [layers, setLayers] = useState({ boundary: true, district: false, parishArea: true, lodgings: true });
   const [mapFocus, setMapFocus] = useState(INITIAL_VIEW);
   const [activeCode, setActiveCode] = useState(null);
-  // 편집 중인 시설: 기존 시설이면 lodging 객체, 새 시설이면 { category, lat, lng } (code 없음)
+  // 편집 중인 시설: 기존 시설이면 lodging 객체, 새 시설이면 { category, ts } (code 없음)
   const [editing, setEditing] = useState(null);
-  // 새 시설 추가 대기: 'diocese' | 'municipal' 이면 지도를 클릭해 위치를 정한다
-  const [addCategory, setAddCategory] = useState(null);
+  // 편집 패널에서 주소로 찾은 위치 (저장 전): 지도에 '+' 표시로 보여 준다
+  const [draftPos, setDraftPos] = useState(null);
 
   useEffect(() => {
     const get = (path, key, set) =>
@@ -63,14 +63,25 @@ export default function App() {
   const handleSelectLodging = (l) => {
     setActiveCode(l.code);
     setEditing(l);
-    setAddCategory(null);
+    setDraftPos(null);
     setMapFocus({ center: [l.lat, l.lng], zoom: 15, placeCode: l.placeCode, lodgingCode: l.code, ts: Date.now() });
   };
 
-  const handleMapClick = (lat, lng) => {
-    if (!addCategory) return;
-    setEditing({ category: addCategory, lat, lng, name: '', address: '', phone: '', memo: '', capacity: null });
-    setAddCategory(null);
+  // 새 교구시설·지자체 공동시설: 빈 입력 패널을 열고, 위치는 패널에서 주소로 찾는다
+  const handleStartAdd = (category) => {
+    setActiveCode(null);
+    setDraftPos(null);
+    setEditing({ category, ts: Date.now(), name: '', address: '', phone: '', memo: '', capacity: null });
+  };
+
+  const handleLocate = (pos) => {
+    setDraftPos(pos);
+    setMapFocus({ center: [pos.lat, pos.lng], zoom: 16, ts: Date.now() });
+  };
+
+  const closeEditor = () => {
+    setEditing(null);
+    setDraftPos(null);
   };
 
   const handleSaved = (saved) => {
@@ -81,11 +92,12 @@ export default function App() {
     setCategories((prev) => ({ ...prev, [saved.category]: true }));
     setActiveCode(saved.code);
     setEditing(saved);
+    setDraftPos(null);
   };
 
   const handleDeleted = (code) => {
     setLodgings((prev) => prev.filter((l) => l.code !== code));
-    setEditing(null);
+    closeEditor();
     setActiveCode(null);
   };
 
@@ -95,8 +107,7 @@ export default function App() {
     setSearchQuery('');
     setCategories({ parish: true, diocese: true, municipal: true });
     setActiveCode(null);
-    setEditing(null);
-    setAddCategory(null);
+    closeEditor();
     setMapFocus({ ...INITIAL_VIEW, ts: Date.now() });
   };
 
@@ -124,11 +135,8 @@ export default function App() {
           onSelectDistrict={handleSelectDistrict}
           onSelectLodging={handleSelectLodging}
           activeCode={activeCode}
-          addCategory={addCategory}
-          onStartAdd={(c) => {
-            setEditing(null);
-            setAddCategory((prev) => (prev === c ? null : c));
-          }}
+          addCategory={editing && !editing.code ? editing.category : null}
+          onStartAdd={handleStartAdd}
         />
         <MapView
           boundaries={boundaries}
@@ -139,24 +147,17 @@ export default function App() {
           selectedDistrict={selectedDistrict}
           mapFocus={mapFocus}
           activeCode={activeCode}
-          addCategory={addCategory}
-          draft={editing && !editing.code ? editing : null}
-          onMapClick={handleMapClick}
+          draft={editing && draftPos ? { ...draftPos, category: editing.category } : null}
           onSelectLodging={handleSelectLodging}
         />
-        {addCategory && (
-          <div className="add-hint">
-            지도에서 <strong>{CATEGORIES[addCategory].label}</strong> 위치를 클릭하세요
-            <button onClick={() => setAddCategory(null)}>취소</button>
-          </div>
-        )}
         {editing && (
           <LodgingEditor
-            key={editing.code || `new-${editing.lat}-${editing.lng}`}
+            key={editing.code || `new-${editing.category}-${editing.ts}`}
             lodging={editing}
             onSaved={handleSaved}
             onDeleted={handleDeleted}
-            onClose={() => setEditing(null)}
+            onClose={closeEditor}
+            onLocate={handleLocate}
           />
         )}
         <button
