@@ -19,6 +19,14 @@ const BLINK_STEP = 400;
 const toLevel = (zoom) => Math.min(14, Math.max(1, 20 - zoom));
 const toZoom = (level) => 20 - level;
 
+// 처음 화면: 수원교구의 동서(서쪽 끝 ~ 동쪽 끝) 폭을 화면 가로에 맞춘다
+// 지도를 끌어 옮길 수 있는 범위: 교구 경계보다 사방으로 이만큼(경계 폭·높이의 비율) 넓힌 곳까지
+const HOME_MARGIN = 0.10;
+// 동서 폭이 다 들어가는 단계에서 이만큼 더 확대해서 시작한다 (음수면 그만큼 더 넓게 = 축소해서 시작)
+const HOME_ZOOM_IN =  0;
+// 동서 폭이 다 들어가는 단계보다 이만큼(level) 더 축소할 수 있다
+const HOME_ZOOM_OUT = 1; // 처음 화면(HOME_ZOOM_IN = -1)보다 한 단계 더 축소할 수 있게
+
 const STYLE = {
   diocese: { strokeColor: '#111827', strokeWeight: 5, strokeOpacity: 0.9, fillOpacity: 0 },
   splitCasing: { strokeColor: '#ffffff', strokeWeight: 12, strokeOpacity: 0.9 }, // 굵은 선이 어떤 배경에서도 보이도록 흰 테두리
@@ -26,8 +34,10 @@ const STYLE = {
   parishArea: { strokeColor: '#475569', strokeWeight: 1, strokeOpacity: 0.75, fillColor: '#ffffff', fillOpacity: 0.01 },
   parishAreaHover: { strokeColor: '#0f172a', strokeWeight: 3, strokeOpacity: 1, fillColor: '#0f172a', fillOpacity: 0.15 },
   blink: { strokeColor: '#ef4444', strokeWeight: 5, strokeOpacity: 1, fillColor: '#ef4444', fillOpacity: 0.25 },
-  districtFill: { strokeWeight: 0, strokeOpacity: 0, fillOpacity: 0.12 },
-  districtLine: { strokeColor: '#c2410c', strokeWeight: 2.5, strokeOpacity: 0.95, strokeStyle: 'dash', fillOpacity: 0 },
+  districtFill: { strokeWeight: 0, strokeOpacity: 0, fillOpacity: 0.2 }, // 지구 경계 모드는 바탕이 회색이라 조금 진하게
+  // 지구 경계선: 다른 선·마커와 겹치지 않는 장미색 실선 + 흰 테두리 (회색 바탕에서도 분명하게)
+  districtLineCasing: { strokeColor: '#ffffff', strokeWeight: 7, strokeOpacity: 0.9, fillOpacity: 0 },
+  districtLine: { strokeColor: '#e11d48', strokeWeight: 4, strokeOpacity: 1, fillOpacity: 0 },
   districtSelectedCasing: { strokeColor: '#ffffff', strokeWeight: 9, strokeOpacity: 0.9, fillOpacity: 0 },
   districtSelected: { strokeColor: '#ea580c', strokeWeight: 5, strokeOpacity: 1, fillColor: '#fb923c', fillOpacity: 0.18 }
 };
@@ -88,6 +98,8 @@ export default function MapView({
   const areaByCodeRef = useRef(new Map()); // 본당 code → 관할구역 좌표
   const blinkRef = useRef({ polygon: null, timer: null });
   const tooltipRef = useRef(null); // 툴팁 하나를 돌려 쓴다
+  const homeRef = useRef(null); // 처음 화면 범위 { south, west, north, east } (교구 경계 + 여백)
+  const homeFittedRef = useRef(false);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [zoom, setZoom] = useState(10);
@@ -166,7 +178,21 @@ export default function MapView({
         map = new maps.Map(mapElRef.current, { center: new maps.LatLng(37.285, 127.22), level: toLevel(10) });
         map.addControl(new maps.MapTypeControl(), maps.ControlPosition.TOP); // 지도 / 스카이뷰
         map.addControl(new maps.ZoomControl(), maps.ControlPosition.RIGHT);
-        maps.event.addListener(map, 'zoom_changed', () => setZoom(toZoom(map.getLevel())));
+        maps.event.addListener(map, 'zoom_changed', () => {
+          // setMaxLevel 이 없는 SDK 버전 대비: 처음 화면보다 더 축소하면 되돌린다
+          const max = homeRef.current?.maxLevel;
+          if (max && map.getLevel() > max) map.setLevel(max);
+          setZoom(toZoom(map.getLevel()));
+        });
+        // 지도 가운데가 처음 화면 범위 밖으로 나가면 범위 끝으로 되돌린다
+        maps.event.addListener(map, 'idle', () => {
+          const h = homeRef.current;
+          if (!h) return;
+          const c = map.getCenter();
+          const lat = Math.min(h.north, Math.max(h.south, c.getLat()));
+          const lng = Math.min(h.east, Math.max(h.west, c.getLng()));
+          if (lat !== c.getLat() || lng !== c.getLng()) map.setCenter(new maps.LatLng(lat, lng));
+        });
 
         const el = document.createElement('div');
         el.className = 'map-tooltip';
@@ -189,9 +215,51 @@ export default function MapView({
     if (!ready) return;
     groups.boundary.setVisible(layers.boundary);
     groups.district.setVisible(layers.district);
-    groups.parishArea.setVisible(layers.parishArea);
+    // 지구 경계 모드: 본당(성당) 구분 없이 지구 경계만 보이도록 본당 경계를 숨긴다
+    groups.parishArea.setVisible(layers.parishArea && !layers.district);
     groups.lodgings.setVisible(layers.lodgings);
   }, [ready, layers, groups]);
+
+  // 처음 화면으로: 교구 경계 + 여백 범위를 화면에 꽉 차게
+  const fitHome = useCallback(() => {
+    const maps = kakaoRef.current;
+    const map = mapRef.current;
+    const h = homeRef.current;
+    if (!maps || !map || !h) return false;
+    // 높이 없이 동서 폭만 있는 범위를 맞추면, 가로가 꽉 차는 가장 가까운 확대 단계가 된다 (남북은 화면 높이를 넘으면 잘림)
+    const mid = (h.dioceseSouth + h.dioceseNorth) / 2;
+    map.setBounds(new maps.LatLngBounds(new maps.LatLng(mid, h.dioceseWest), new maps.LatLng(mid, h.dioceseEast)), 0, 0, 0, 0);
+    h.fitLevel = map.getLevel(); // 동서 폭이 다 들어가는 단계
+    // setBounds 뒤라 지도 가운데가 이미 교구 가운데이므로 그 자리에서 확대한다
+    map.setLevel(Math.min(14, Math.max(1, h.fitLevel - HOME_ZOOM_IN)));
+    return true;
+  }, []);
+
+  // 교구 경계가 오면 처음 화면 범위를 정하고, 한 번만 그 범위로 맞춘 뒤 축소 한도를 정한다
+  useEffect(() => {
+    if (!ready || homeFittedRef.current) return;
+    const diocese = boundaries.find((b) => b.kind === 'diocese');
+    if (!diocese) return;
+    const points = diocese.coords.flat(Array.isArray(diocese.coords[0]?.[0]?.[0]) ? 2 : 1);
+    if (!points.length) return;
+    const lats = points.map((p) => p[0]);
+    const lngs = points.map((p) => p[1]);
+    const [south, north, west, east] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)];
+    const dLat = (north - south) * HOME_MARGIN;
+    const dLng = (east - west) * HOME_MARGIN;
+    homeRef.current = {
+      // 끌어 옮길 수 있는 범위 (교구 경계 + 여백)
+      south: south - dLat, north: north + dLat, west: west - dLng, east: east + dLng,
+      // 처음 화면에 맞출 교구 경계
+      dioceseSouth: south, dioceseNorth: north, dioceseWest: west, dioceseEast: east
+    };
+    fitHome();
+    const map = mapRef.current;
+    const maxLevel = Math.min(14, homeRef.current.fitLevel + HOME_ZOOM_OUT);
+    homeRef.current.maxLevel = maxLevel;
+    if (typeof map.setMaxLevel === 'function') map.setMaxLevel(maxLevel);
+    homeFittedRef.current = true;
+  }, [ready, boundaries, fitHome]);
 
   // 교구 외곽선 / 대리구 구분선 (서버 /api/boundaries)
   useEffect(() => {
@@ -220,7 +288,7 @@ export default function MapView({
       });
   }, [ready, boundaries, groups, bindHoverTooltip]);
 
-  // 지구 경계선: 지구별 연한 채우기 + 주황 점선 + 지구 이름 (지구 경계 버튼으로 켜고 끈다)
+  // 지구 경계선: 지구별 연한 채우기 + 장미색 실선 + 지구 이름 (지구 경계 버튼으로 켜고 끈다)
   useEffect(() => {
     if (!ready) return;
     const maps = kakaoRef.current;
@@ -233,6 +301,7 @@ export default function MapView({
           new maps.Polygon({ path: rings.map(path), ...STYLE.districtFill, fillColor: d.color || '#2563eb', zIndex: Z.district })
         );
         bindHoverTooltip(fill, `<strong>${escapeHtml(d.name)}</strong> (제${d.vicariate}대리구)`);
+        g.add(new maps.Polygon({ path: rings.map(path), ...STYLE.districtLineCasing, zIndex: Z.districtLine }));
         g.add(new maps.Polygon({ path: rings.map(path), ...STYLE.districtLine, zIndex: Z.districtLine }));
       });
       if (d.name !== selectedDistrict) g.add(districtLabel(maps, d, false));
@@ -349,11 +418,16 @@ export default function MapView({
     const map = mapRef.current;
     if (!ready || !map || !mapFocus?.center) return;
 
+    // 처음 화면 (시작, 처음으로 버튼): 교구 경계 범위가 준비됐으면 거기에 맞춘다
+    if (mapFocus.home && fitHome()) return;
+
     const fitTo = (points, padding, maxZoom) => {
       const bounds = new maps.LatLngBounds();
       points.forEach((p) => bounds.extend(new maps.LatLng(p[0], p[1])));
       map.setBounds(bounds, padding, padding, padding, padding);
-      if (map.getLevel() < toLevel(maxZoom)) map.setLevel(toLevel(maxZoom), { anchor: bounds.getCenter() });
+      // 구역이 작아 너무 가깝게 확대됐으면 한도까지만. setBounds 뒤라 지도 중심이 이미 구역 가운데이므로 anchor 없이 바꾼다
+      // (카카오 LatLngBounds 에는 getCenter() 가 없다: 예전에 이걸 불러서 작은 본당(북수동 등)을 고르면 화면이 멈췄음)
+      if (map.getLevel() < toLevel(maxZoom)) map.setLevel(toLevel(maxZoom));
     };
 
     // 사이드바에서 본당을 고른 경우 (mapFocus.placeCode): 관할구역 전체가 보이게 맞춘 뒤 경계를 깜빡인다
@@ -373,10 +447,11 @@ export default function MapView({
     }
     if (mapFocus.lodgingCode) markersRef.current[mapFocus.lodgingCode]?.show();
     if (area) blinkParish(mapFocus.placeCode);
-  }, [ready, mapFocus, blinkParish]); // districts 는 일부러 제외: 데이터가 늦게 와도 지도를 다시 옮기지 않는다
+  }, [ready, mapFocus, blinkParish, fitHome]); // districts 는 일부러 제외: 데이터가 늦게 와도 지도를 다시 옮기지 않는다
 
   return (
-    <div className="map-canvas">
+    // 지구 경계 모드: 바탕 지도(타일)만 회색으로. 경계선·마커는 색을 유지한다
+    <div className={`map-canvas${layers.district ? ' gray' : ''}`}>
       <div ref={mapElRef} className="map-inner" />
       {loadError && <div className="map-error">{loadError}</div>}
     </div>

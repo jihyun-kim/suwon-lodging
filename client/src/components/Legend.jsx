@@ -17,7 +17,7 @@ export default function Legend() {
       </div>
       <div className="legend-row"><span className="line" style={{ background: '#111827', height: '4px' }} /> 교구경계</div>
       <div className="legend-row"><span className="line" style={{ background: '#1d4ed8', height: '6px' }} /> 대리구 구분선</div>
-      <div className="legend-row"><span className="line dashed" style={{ borderColor: '#c2410c' }} /> 지구경계</div>
+      <div className="legend-row"><span className="line" style={{ background: '#e11d48', height: '4px', boxShadow: '0 0 0 1.5px #fff, 0 0 0 2.5px #cbd5e1' }} /> 지구경계</div>
       <div className="legend-row"><span className="line" style={{ background: '#475569', height: '1px' }} /> 본당경계</div>
     </div>
   );

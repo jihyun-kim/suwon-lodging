@@ -55,6 +55,8 @@ body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; overflow
 
 .map-canvas { flex: 1; height: 100%; position: relative; z-index: 1; }
 .map-inner { position: absolute; inset: 0; }
+/* 지구 경계 모드: 카카오 지도 타일(map.daumcdn.net)만 회색으로. 경계선(SVG)·마커·지도 버튼은 그대로 */
+.map-canvas.gray .map-inner img[src*="map.daumcdn.net"] { filter: grayscale(1) brightness(1.05); }
 .map-error {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 5; max-width: 420px;
   background: #fff; border: 1px solid #fca5a5; color: #b91c1c; border-radius: 8px; padding: 12px 16px; font-size: 13px; text-align: center;
@@ -85,16 +87,16 @@ body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; overflow
 .district-toggle {
   position: absolute; top: 12px; right: 16px; z-index: 950;
   padding: 8px 14px; font-size: 13px; font-weight: 700; cursor: pointer;
-  background: #fff; color: #c2410c; border: 2px solid #c2410c; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+  background: #fff; color: #e11d48; border: 2px solid #e11d48; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.2);
 }
-.district-toggle:hover { background: #fff7ed; }
-.district-toggle.active { background: #c2410c; color: #fff; }
+.district-toggle:hover { background: #fff1f2; }
+.district-toggle.active { background: #e11d48; color: #fff; }
 
 /* 지구 이름 라벨 (지도 위) */
 .district-label {
   white-space: nowrap; display: inline-block;
-  padding: 2px 6px; font-size: 12px; font-weight: 700; color: #7c2d12;
-  background: rgba(255,255,255,0.85); border: 1px solid #fdba74; border-radius: 4px; pointer-events: none;
+  padding: 2px 6px; font-size: 12px; font-weight: 700; color: #9f1239;
+  background: rgba(255,255,255,0.9); border: 1px solid #fda4af; border-radius: 4px; pointer-events: none;
 }
 .district-label.selected { color: #fff; background: #ea580c; border-color: #c2410c; font-size: 13px; }
 

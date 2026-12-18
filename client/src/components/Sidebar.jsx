@@ -100,7 +100,9 @@ export default function Sidebar({
       <div className="layer-bar">
         <label><input type="checkbox" checked={layers.boundary} onChange={() => onToggleLayer('boundary')} /> 경계선</label>
         <label><input type="checkbox" checked={layers.district} onChange={() => onToggleLayer('district')} /> 지구경계</label>
-        <label><input type="checkbox" checked={layers.parishArea} onChange={() => onToggleLayer('parishArea')} /> 본당경계</label>
+        <label title={layers.district ? '지구경계를 보는 동안에는 본당경계를 숨깁니다' : undefined}>
+          <input type="checkbox" checked={layers.parishArea && !layers.district} disabled={layers.district} onChange={() => onToggleLayer('parishArea')} /> 본당경계
+        </label>
         <label><input type="checkbox" checked={layers.lodgings} onChange={() => onToggleLayer('lodgings')} /> 숙박마커</label>
       </div>
 

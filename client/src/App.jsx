@@ -4,10 +4,12 @@ import Sidebar from './components/Sidebar';
 import MapView from './components/MapView';
 import Legend from './components/Legend';
 import LodgingEditor from './components/LodgingEditor';
+import ErrorBoundary from './components/ErrorBoundary';
 import { API_BASE } from './lodging';
 import './styles/main.css';
 
-const INITIAL_VIEW = { center: [37.285, 127.22], zoom: 10 };
+// 처음 화면: 교구 경계 범위에 맞춘다 (home). center/zoom 은 경계 데이터가 오기 전 잠깐 쓰는 값
+const INITIAL_VIEW = { center: [37.285, 127.22], zoom: 10, home: true };
 
 export default function App() {
   const [boundaries, setBoundaries] = useState([]);
@@ -138,18 +140,20 @@ export default function App() {
           addCategory={editing && !editing.code ? editing.category : null}
           onStartAdd={handleStartAdd}
         />
-        <MapView
-          boundaries={boundaries}
-          districts={districts}
-          parishAreas={parishAreas}
-          lodgings={filtered}
-          layers={layers}
-          selectedDistrict={selectedDistrict}
-          mapFocus={mapFocus}
-          activeCode={activeCode}
-          draft={editing && draftPos ? { ...draftPos, category: editing.category } : null}
-          onSelectLodging={handleSelectLodging}
-        />
+        <ErrorBoundary>
+          <MapView
+            boundaries={boundaries}
+            districts={districts}
+            parishAreas={parishAreas}
+            lodgings={filtered}
+            layers={layers}
+            selectedDistrict={selectedDistrict}
+            mapFocus={mapFocus}
+            activeCode={activeCode}
+            draft={editing && draftPos ? { ...draftPos, category: editing.category } : null}
+            onSelectLodging={handleSelectLodging}
+          />
+        </ErrorBoundary>
         {editing && (
           <LodgingEditor
             key={editing.code || `new-${editing.category}-${editing.ts}`}
