@@ -25,7 +25,7 @@ export function loadKakaoMaps() {
       window.kakao.maps.load(() => resolve(window.kakao.maps));
     };
     script.onerror = () =>
-      reject(new Error('카카오맵 SDK를 불러오지 못했습니다. JavaScript 키와 플랫폼(Web) 도메인 등록(http://localhost:5174)을 확인하세요'));
+      reject(new Error(`카카오맵 SDK를 불러오지 못했습니다. JavaScript 키와 플랫폼(Web) 도메인 등록(${window.location.origin})을 확인하세요`));
     document.head.appendChild(script);
   }).catch((err) => {
     promise = null; // 키를 고친 뒤 새로고침 없이 다시 시도할 수 있도록

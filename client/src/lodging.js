@@ -1,4 +1,5 @@
-export const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:4100';
+// 화면과 API 는 같은 주소에서 서비스한다 (개발 중에는 vite 가 /api 를 서버로 넘겨 준다). 다른 서버를 쓸 때만 VITE_API_URL 지정
+export const API_BASE = import.meta.env.VITE_API_URL || '';
 
 // 숙박시설 3가지 유형: 지도 마커 모양·색, 범례, 목록 배지가 모두 이 정의를 따른다
 export const CATEGORIES = {

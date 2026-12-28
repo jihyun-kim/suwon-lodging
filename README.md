@@ -15,13 +15,31 @@
 
 ## 실행
 
+화면과 API 를 **한 포트(기본 8080)** 로 서비스한다. 서버(Express)가 `/api/*` 는 API 로 답하고, 그 밖의 주소는 빌드한 화면(`client/dist`)을 내보낸다.
+
+### 배포 (가비아 컨테이너 등 포트가 하나뿐인 곳)
+
 ```bash
-# MongoDB: suwon-diocese 의 MongoDB 를 같이 쓴다 (DB 이름: suwon_lodging)
-cd server && npm install && npm run seed && npm run dev   # API: http://localhost:4100
-cd client && npm install && npm run dev                   # 화면: http://localhost:5174
+npm install     # 최상위에서 한 번: server, client 의존성을 같이 설치
+npm start       # 화면 빌드(client/dist) 후 서버 실행 → http://<주소>:8080
 ```
 
-suwon-diocese(4000 / 5173)와 포트가 달라서 동시에 띄울 수 있다.
+- 포트는 `PORT` 환경변수 (없으면 8080). `.env` 에 `PORT=4100` 처럼 다른 값이 있으면 그 값을 쓰므로, 배포할 곳에서는 8080 으로 둔다
+- 컨테이너 설정에서 설치 명령은 `npm install`, 실행 명령은 `npm start` 로 지정한다
+- `VITE_KAKAO_JS_KEY` 는 화면을 **빌드할 때** 들어간다. `npm start` 가 매번 빌드하므로, 키는 실행 전에 `.env` 나 환경변수로 넣어 둔다
+- 카카오 developers → 플랫폼 → Web 사이트 도메인에 배포 주소(예: `https://xxx.gabia.io`)를 추가해야 지도가 뜬다
+- `MONGODB_URI` 는 컨테이너에서 접속할 수 있는 DB 로 지정한다 (MongoDB Atlas 를 쓰면 Network Access 에 컨테이너의 IP 를 허용)
+- 처음 한 번 `npm run seed` 로 자료를 만든다
+
+### 개발
+
+```bash
+# MongoDB: suwon-diocese 의 MongoDB 를 같이 쓴다 (DB 이름: suwon_lodging)
+cd server && npm install && npm run seed && npm run dev   # 서버: http://localhost:8080 (.env 의 PORT)
+cd client && npm install && npm run dev                   # 화면: http://localhost:5174 (/api 는 서버로 넘김)
+```
+
+개발 중에는 vite 화면 서버(5174)가 `/api` 요청을 `.env` 의 `PORT` 서버로 넘긴다. suwon-diocese(4000 / 5173)와 포트가 달라서 동시에 띄울 수 있다.
 
 배경지도(카카오맵)와 주소로 위치 찾기에는 카카오 키 두 개가 필요하다. 둘 다 프로젝트 최상위 `.env` 에 넣는다
 ([developers.kakao.com](https://developers.kakao.com) → 내 애플리케이션 → 앱 키):
@@ -32,7 +50,7 @@ VITE_KAKAO_JS_KEY=JavaScript 키       # 화면: 카카오맵 배경지도
 ```
 
 - 앱 설정에서 **카카오맵 사용 설정을 ON** 으로 켜야 한다 (꺼져 있으면 403 `disabled OPEN_MAP_AND_LOCAL service`)
-- **플랫폼 → Web → 사이트 도메인** 에 `http://localhost:5174` 를 등록해야 지도가 뜬다 (배포하면 그 주소도 추가)
+- **플랫폼 → Web → 사이트 도메인** 에 화면 주소를 등록해야 지도가 뜬다: 개발 `http://localhost:5174`, 한 포트로 실행 `http://localhost:8080`, 배포 주소
 - `.env` 를 고친 뒤에는 서버와 화면(`npm run dev`)을 다시 시작한다
 
 ## 사용법
@@ -190,3 +208,30 @@ VITE_KAKAO_JS_KEY=JavaScript 키       # 화면: 카카오맵 배경지도
 남은 일
 - 브라우저에서 확인: 회색 바탕(지도·스카이뷰), 북수동성당 선택, 처음 화면 배율
 - 교구시설·지자체 공동시설 목록 지정, 성당별 인원 입력
+
+### 2026-12-28 화면과 API 를 한 포트(8080)로 서비스 (v1.1.0)
+
+요청: 가비아 컨테이너는 기본으로 8080 포트만 서비스하므로, 서버와 클라이언트를 한 포트로 서비스하도록 바꾼다
+
+정한 것
+- 서버(Express)가 빌드한 화면(`client/dist`)까지 내보낸다. `/api/*` 가 아닌 주소는 `index.html` 로 답한다
+- 기본 포트 4100 → 8080 (`PORT` 환경변수가 있으면 그 값)
+- 화면은 API 를 같은 주소(`/api/...`)로 부른다 (`API_BASE` 기본값 `''`). 개발 중에는 vite 가 `/api` 를 서버로 넘긴다
+- 최상위 `package.json` 추가: `npm install` (server·client 같이 설치), `npm start` (화면 빌드 후 서버 실행), `npm run seed`
+
+만든 것
+- `server/index.js`: `client/dist` 정적 파일 + 화면 주소는 `index.html`, 없는 API 주소는 404 JSON. `client/dist` 가 없으면 API 만 서비스하고 경고
+- `client/src/lodging.js`: `API_BASE` 기본값을 `http://localhost:4100` → `''`
+- `client/vite.config.js`: 개발 서버 `/api` 프록시 (최상위 `.env` 의 `PORT`, 없으면 8080)
+- `client/src/kakaoLoader.js`: 지도를 못 불러올 때 등록해야 할 도메인으로 지금 화면 주소를 보여 준다
+- `.env.example`: `PORT=8080`
+
+확인한 것
+- 화면 빌드 통과, 빌드 결과에 `localhost:4100` 없음
+- 8080 한 포트에서 `/`·화면 주소 → index.html, `/assets/*` → JS, 없는 `/api/*` → 404 JSON
+  (이 컴퓨터에서 MongoDB Atlas 와 로컬 MongoDB 모두 접속이 안 돼서 DB 연결은 흉내 내고 확인함)
+
+남은 일
+- 가비아 컨테이너에 배포: 설치 `npm install`, 실행 `npm start`, 환경변수(`PORT=8080`, `MONGODB_URI`, 카카오 키 두 개)
+- 카카오 플랫폼 Web 도메인에 배포 주소 추가, Atlas Network Access 에 컨테이너 IP 허용
+- 로컬 `.env` 의 `PORT=4100` 은 그대로 둠 (개발은 그대로 됨). 배포할 곳에서는 8080
