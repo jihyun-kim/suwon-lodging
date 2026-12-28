@@ -10,7 +10,7 @@
 
 - 마커 안의 숫자 = 수용 인원. 점선 테두리 흰 마커 = 아직 인원을 입력하지 않은 시설
 - 빈 칸은 '미입력', 0 은 '수용 불가'로 구분한다
-- 구성: React + 카카오맵 SDK 화면(`client/`), Express + MongoDB 서버(`server/`)
+- 구성: React + MapLibre GL 화면(`client/`, 배경지도 OpenFreeMap), Express + MongoDB 서버(`server/`)
 - 저장소: https://github.com/jihyun-kim/suwon-lodging (Public). `.env` 는 올리지 않고 `.env.example` 만 올린다
 
 ## 실행
@@ -26,8 +26,7 @@ npm start       # 화면 빌드(client/dist) 후 서버 실행 → http://<주�
 
 - 포트는 `PORT` 환경변수 (없으면 8080). `.env` 에 `PORT=4100` 처럼 다른 값이 있으면 그 값을 쓰므로, 배포할 곳에서는 8080 으로 둔다
 - 컨테이너 설정에서 설치 명령은 `npm install`, 실행 명령은 `npm start` 로 지정한다
-- `VITE_KAKAO_JS_KEY` 는 화면을 **빌드할 때** 들어간다. `npm start` 가 매번 빌드하므로, 키는 실행 전에 `.env` 나 환경변수로 넣어 둔다
-- 카카오 developers → 플랫폼 → Web 사이트 도메인에 배포 주소(예: `https://xxx.gabia.io`)를 추가해야 지도가 뜬다
+- 배경지도(OpenFreeMap)는 키나 도메인 등록이 필요 없다. 컨테이너가 아니라 **보는 사람의 브라우저**가 `tiles.openfreemap.org` 에 접속할 수 있으면 된다
 - `MONGODB_URI` 는 컨테이너에서 접속할 수 있는 DB 로 지정한다 (MongoDB Atlas 를 쓰면 Network Access 에 컨테이너의 IP 를 허용)
 - 처음 한 번 `npm run seed` 로 자료를 만든다
 
@@ -41,16 +40,15 @@ cd client && npm install && npm run dev                   # 화면: http://local
 
 개발 중에는 vite 화면 서버(5174)가 `/api` 요청을 `.env` 의 `PORT` 서버로 넘긴다. suwon-diocese(4000 / 5173)와 포트가 달라서 동시에 띄울 수 있다.
 
-배경지도(카카오맵)와 주소로 위치 찾기에는 카카오 키 두 개가 필요하다. 둘 다 프로젝트 최상위 `.env` 에 넣는다
+주소로 위치 찾기에는 카카오 REST API 키가 필요하다. 프로젝트 최상위 `.env` 에 넣는다
 ([developers.kakao.com](https://developers.kakao.com) → 내 애플리케이션 → 앱 키):
 
 ```
 KAKAO_REST_API_KEY=REST API 키        # 서버: 주소 → 좌표
-VITE_KAKAO_JS_KEY=JavaScript 키       # 화면: 카카오맵 배경지도
 ```
 
 - 앱 설정에서 **카카오맵 사용 설정을 ON** 으로 켜야 한다 (꺼져 있으면 403 `disabled OPEN_MAP_AND_LOCAL service`)
-- **플랫폼 → Web → 사이트 도메인** 에 화면 주소를 등록해야 지도가 뜬다: 개발 `http://localhost:5174`, 한 포트로 실행 `http://localhost:8080`, 배포 주소
+- 배경지도는 OpenFreeMap 을 쓰므로 키가 필요 없다 (예전의 `VITE_KAKAO_JS_KEY` 는 더 쓰지 않는다)
 - `.env` 를 고친 뒤에는 서버와 화면(`npm run dev`)을 다시 시작한다
 
 ## 사용법
@@ -235,3 +233,34 @@ VITE_KAKAO_JS_KEY=JavaScript 키       # 화면: 카카오맵 배경지도
 - 가비아 컨테이너에 배포: 설치 `npm install`, 실행 `npm start`, 환경변수(`PORT=8080`, `MONGODB_URI`, 카카오 키 두 개)
 - 카카오 플랫폼 Web 도메인에 배포 주소 추가, Atlas Network Access 에 컨테이너 IP 허용
 - 로컬 `.env` 의 `PORT=4100` 은 그대로 둠 (개발은 그대로 됨). 배포할 곳에서는 8080
+
+### 2026-12-28 배경지도를 MapLibre(OpenFreeMap)로 변경: 도로번호 표지 지우기
+
+요청: 카카오지도의 도로번호(고속도로·국도 번호 표지)를 지운다
+
+정한 것
+- 카카오맵은 배경지도가 그림(타일 이미지)이라 도로번호만 지울 방법이 없다. 지도를 자료로 받아 그리는 벡터 지도로 바꿈
+- MapLibre GL JS 6 + OpenFreeMap `liberty` 스타일 (OpenStreetMap 자료, 키·도메인 등록 없이 무료)
+- 주소 → 좌표는 지금처럼 서버가 카카오 REST API 로 한다 (`server/routes/geocode.js` 그대로)
+
+만든 것
+- `MapView.jsx` (카카오맵 → MapLibre): 경계·지구·본당 구역은 GeoJSON 레이어로, 마커·지구 이름·툴팁은 HTML 마커로 옮김
+  - `cleanBaseStyle`: 지도 스타일을 받은 뒤 도로번호 레이어(`highway-shield-*`, `road_shield_us`)를 끄고, 지명·도로 이름을 한글로만 표시
+    ('Suwon 수원' → '수원'). 한글 글자는 이 컴퓨터 글꼴(맑은 고딕 / Apple SD 고딕 Neo)로 그림
+  - 지구 경계 모드의 회색 바탕: 배경지도 레이어의 색만 회색으로 바꿈 (`setBaseGray`). 예전 CSS 타일 필터 대신
+  - 본당 구역은 마우스 아래 가장 위의 도형만 툴팁·강조 (`queryRenderedFeatures`), 누르면 깜빡임은 그대로
+  - 확대 단계: 화면 코드는 그대로 Leaflet 식 zoom 으로 말하고, MapLibre 에는 1 을 빼서 넘김 (512px 타일)
+  - 처음 화면은 교구 동서 폭에 꼭 맞춤 (카카오맵과 달리 소수 단계라 정확히 맞음). 축소 한도·이동 범위 규칙은 그대로
+  - 확대·축소 버튼은 왼쪽 위, 지도 출처 표시는 왼쪽 아래 (오른쪽은 지구 경계 버튼·범례 자리). 스카이뷰 전환은 없어짐
+  - MapLibre 6 의 worker 파일은 `?url` 로 빌드 결과에 넣고 `setWorkerUrl` 로 알려 준다 (없으면 'Worker failed to load')
+- `client/src/kakaoLoader.js` 삭제, `.env.example` 에서 `VITE_KAKAO_JS_KEY` 삭제, `maplibre-gl` 패키지 추가
+- `main.css`: 카카오 타일용 흐리게·회색 규칙 삭제
+
+확인한 것
+- 화면 빌드 통과 (maplibre 때문에 JS 가 커져서 500kB 경고가 나오지만 동작에는 문제없음)
+- 헤드리스 Chrome 으로 8080 화면 확인: 배경지도·한글 지명, 교구·대리구 경계, 숙박 마커 226개, 확대해도 도로번호 없음,
+  지구 경계 모드에서 배경만 회색 + 지구 채우기·경계선·이름
+
+남은 일
+- 브라우저에서 직접 확인: 본당 구역에 마우스 올리기·누르기, 사이드바에서 본당·지구 고르기, 주소로 찾은 `+` 위치
+- 커밋 (아직 안 함)

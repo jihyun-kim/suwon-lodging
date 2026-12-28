@@ -55,8 +55,7 @@ body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; overflow
 
 .map-canvas { flex: 1; height: 100%; position: relative; z-index: 1; }
 .map-inner { position: absolute; inset: 0; }
-/* 지구 경계 모드: 카카오 지도 타일(map.daumcdn.net)만 회색으로. 경계선(SVG)·마커·지도 버튼은 그대로 */
-.map-canvas.gray .map-inner img[src*="map.daumcdn.net"] { filter: grayscale(1) brightness(1.05); }
+/* 지구 경계 모드의 회색 바탕은 MapView.jsx 의 setBaseGray 가 배경지도 색을 바꿔서 한다 */
 .map-error {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 5; max-width: 420px;
   background: #fff; border: 1px solid #fca5a5; color: #b91c1c; border-radius: 8px; padding: 12px 16px; font-size: 13px; text-align: center;
