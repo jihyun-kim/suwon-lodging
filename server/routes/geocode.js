@@ -1,7 +1,7 @@
 // server/routes/geocode.js
 // 주소 → 좌표 (카카오 로컬 API). 키는 서버 .env 의 KAKAO_REST_API_KEY 에만 두고 화면에는 내보내지 않는다
 //   GET /api/geocode?query=경기도 수원시 팔달구 ...
-//   → { results: [{ label, address, roadAddress, lat, lng }] }
+//   → { results: [{ label, address, roadAddress, lat, lng }] }, 실패하면 { results: [], error }
 // 주소 검색에서 못 찾으면 키워드(장소 이름) 검색으로 한 번 더 찾는다
 const express = require('express');
 const router = express.Router();
@@ -29,7 +29,7 @@ router.get('/', async (req, res) => {
   const query = String(req.query.query || '').trim();
   if (!query) return res.status(400).json({ error: '주소를 입력하세요' });
   const key = process.env.KAKAO_REST_API_KEY;
-  if (!key) return res.status(503).json({ error: '서버에 KAKAO_REST_API_KEY 가 설정되지 않았습니다' });
+  if (!key) return fail(res, '서버에 KAKAO_REST_API_KEY 가 설정되지 않았습니다 (배포 환경변수 확인)');
 
   try {
     const addresses = await kakao('address', query, key);
@@ -52,8 +52,17 @@ router.get('/', async (req, res) => {
     }
     res.json({ results });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
+    // fetch 자체가 실패하면(컨테이너에서 카카오로 접속 불가 등) err.status 가 없다
+    fail(res, err.status ? err.message : `카카오 API 에 접속하지 못했습니다 (${err.cause?.code || err.message})`);
   }
 });
+
+// 실패도 HTTP 200 + { error } 로 보낸다.
+// 가비아 컨테이너 앞단(nginx)이 5xx·404 응답을 가비아 오류 페이지(errdoc.gabia.net)로 바꿔 버려서,
+// 오류 코드로 보내면 화면에 원인이 전달되지 않는다. 원인은 컨테이너 로그에도 남긴다
+function fail(res, message) {
+  console.error(`[geocode] ${message}`);
+  res.json({ results: [], error: message });
+}
 
 module.exports = router;

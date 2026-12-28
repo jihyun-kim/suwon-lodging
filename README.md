@@ -279,3 +279,24 @@ KAKAO_REST_API_KEY=REST API 키        # 서버: 주소 → 좌표
 확인한 것 (배포 후)
 - `http://peace.pe.kr` 화면 파일에 OpenFreeMap·MapLibre 가 들어 있고 카카오 SDK 는 없음, worker 파일(`/assets/maplibre-gl-worker-*.mjs`)과 `/api/boundaries` 정상
 - 헤드리스 Chrome 화면: MapLibre 배경지도·한글 지명, 도로번호 없음, 교구·대리구 경계, 숙박 마커
+
+### 2026-12-28 v1.2.1 주소 검색 오류가 화면에 보이도록 수정
+
+문제: peace.pe.kr 에서 교구시설을 추가할 때 주소로 '위치 찾기'를 하면 에러가 나고 위치가 정해지지 않음 ('아직 위치가 없습니다')
+
+원인 조사
+- 배포 서버의 `/api/geocode?query=주소` 가 302 → `errdoc.gabia.net/500.html` (로컬 서버는 같은 주소로 정상)
+- 가비아 컨테이너 앞단(nginx)이 5xx·404 응답을 가비아 오류 페이지로 바꾼다 (400 은 통과). 그래서 서버가 보낸 원인 메시지가 화면에 오지 않음
+- 서버가 5xx 를 내는 경우: `KAKAO_REST_API_KEY` 없음(503), 카카오가 거절(502: 키 틀림·허용 IP·서비스 꺼짐), 카카오 접속 실패(500)
+
+고친 것
+- `server/routes/geocode.js`: 실패도 HTTP 200 + `{ results: [], error }` 로 보내고, 원인을 컨테이너 로그에 `[geocode] ...` 로 남김.
+  카카오 접속 자체가 실패하면 그 이유(`ENOTFOUND` 등)를 메시지에 넣음
+- `LodgingEditor.jsx`: 응답이 JSON 이 아니면(호스팅 오류 페이지) 'HTTP 상태 + 서버 로그 확인' 메시지
+
+확인한 것
+- 로컬: 키 정상 → 위치, 키 없음 → '서버에 KAKAO_REST_API_KEY 가 설정되지 않았습니다', 틀린 키 → '카카오 REST API 키가 올바르지 않습니다'. 화면 빌드 통과
+
+남은 일
+- 가비아에 v1.2.1 배포 후 위치 찾기에서 나오는 메시지로 실제 원인 확인 (환경변수 `KAKAO_REST_API_KEY`, 카카오 앱 키의 허용 IP)
+

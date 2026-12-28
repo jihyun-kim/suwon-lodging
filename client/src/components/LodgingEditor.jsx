@@ -57,8 +57,10 @@ export default function LodgingEditor({ lodging, onSaved, onDeleted, onClose, on
     setCandidates([]);
     try {
       const res = await fetch(`${API_BASE}/api/geocode?${new URLSearchParams({ query })}`);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '주소 검색 실패');
+      // 서버 대신 웹 호스팅의 오류 페이지(HTML)가 오면 JSON 이 아니다
+      const data = await res.json().catch(() => null);
+      if (!data) throw new Error(`주소 검색 서버 오류 (HTTP ${res.status}). 서버 로그를 확인하세요`);
+      if (data.error || !res.ok) throw new Error(data.error || '주소 검색 실패');
       if (!data.results.length) throw new Error('주소를 찾지 못했습니다. 도로명이나 지번을 확인하세요');
       if (data.results.length === 1) applyLocation(data.results[0]);
       else setCandidates(data.results);
