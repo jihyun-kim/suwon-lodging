@@ -263,4 +263,19 @@ KAKAO_REST_API_KEY=REST API 키        # 서버: 주소 → 좌표
 
 남은 일
 - 브라우저에서 직접 확인: 본당 구역에 마우스 올리기·누르기, 사이드바에서 본당·지구 고르기, 주소로 찾은 `+` 위치
-- 커밋 (아직 안 함)
+- 교구시설·지자체 공동시설 목록 지정, 성당별 인원 입력
+
+### 2026-12-28 v1.2.0 배포 (http://peace.pe.kr)
+
+- 커밋 `f881baa` (MapLibre6적용) + `7704777` (버전 1.2.0), 태그 `v1.2.0` 을 GitHub 에 push
+- 가비아 컨테이너에 배포. 배포 환경변수에서 `VITE_KAKAO_JS_KEY` 는 더 필요 없다 (`PORT=8080`, `MONGODB_URI`, `KAKAO_REST_API_KEY` 만)
+
+있었던 일: 처음 배포했을 때 화면이 그대로 카카오맵이었다
+- 배포된 화면 파일을 내려받아 보니 21:05 에 새로 빌드됐지만 `v1.1.0` 코드였다 (카카오 SDK 주소, 지도/스카이뷰 버튼, MapLibre 없음)
+- GitHub 의 `v1.2.0` 을 새로 받아 `npm install` → `npm run build` 하면 MapLibre 화면이 나오므로 저장소는 문제없음
+- 가비아 배포 설정의 소스 버전을 `v1.2.0` 으로 바꿔 다시 배포해서 해결
+- **버전을 올릴 때는 가비아 배포 설정의 태그·브랜치도 같이 바꿔야 한다**
+
+확인한 것 (배포 후)
+- `http://peace.pe.kr` 화면 파일에 OpenFreeMap·MapLibre 가 들어 있고 카카오 SDK 는 없음, worker 파일(`/assets/maplibre-gl-worker-*.mjs`)과 `/api/boundaries` 정상
+- 헤드리스 Chrome 화면: MapLibre 배경지도·한글 지명, 도로번호 없음, 교구·대리구 경계, 숙박 마커
