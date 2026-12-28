@@ -4,14 +4,37 @@
 //   → { results: [{ label, address, roadAddress, lat, lng }] }, 실패하면 { results: [], error }
 // 주소 검색에서 못 찾으면 키워드(장소 이름) 검색으로 한 번 더 찾는다
 const express = require('express');
+const https = require('https');
 const router = express.Router();
 
 const KAKAO = 'https://dapi.kakao.com/v2/local/search';
 const MAX_RESULTS = 10;
+const TIMEOUT_MS = 10000;
+
+// GET 요청 → { ok, status, json() }.
+// fetch 는 Node 18 부터 있어서, Node 16 인 가비아 컨테이너에서도 되도록 기본 https 모듈로 부른다
+function getJson(url, headers) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, { headers }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => (body += chunk));
+      res.on('end', () =>
+        resolve({
+          ok: res.statusCode >= 200 && res.statusCode < 300,
+          status: res.statusCode,
+          json: async () => JSON.parse(body)
+        })
+      );
+    });
+    req.setTimeout(TIMEOUT_MS, () => req.destroy(Object.assign(new Error('응답 시간 초과'), { code: 'ETIMEDOUT' })));
+    req.on('error', (err) => reject(Object.assign(new Error(err.message), { cause: err })));
+  });
+}
 
 async function kakao(kind, query, key) {
   const url = `${KAKAO}/${kind}.json?${new URLSearchParams({ query, size: String(MAX_RESULTS) })}`;
-  const res = await fetch(url, { headers: { Authorization: `KakaoAK ${key}` } });
+  const res = await getJson(url, { Authorization: `KakaoAK ${key}` });
   if (!res.ok) {
     const detail = await res.json().catch(() => ({}));
     let msg = `카카오 API 오류 (HTTP ${res.status}${detail.message ? `: ${detail.message}` : ''})`;
